@@ -1,7 +1,7 @@
 export function createReport(models, generatedAt = new Date().toISOString()) {
   return {
     tool: 'MeshForge',
-    version: '0.1.0-experimental',
+    version: '0.1.1-experimental',
     generatedAt,
     processing: 'local browser only',
     models: models.map(model => ({
@@ -16,9 +16,9 @@ export function createReport(models, generatedAt = new Date().toISOString()) {
   };
 }
 
-function csvCell(value) {
+function csvCell(value, { untrustedText = false } = {}) {
   let text = String(value ?? '');
-  if (/^[\s\u0000-\u001f]*[=+\-@]/.test(text)) text = `'${text}`;
+  if (untrustedText && /^[\s\u0000-\u001f\uFEFF]*[=+\-@]/u.test(text)) text = `'${text}`;
   return `"${text.replaceAll('"', '""')}"`;
 }
 
@@ -26,14 +26,14 @@ export function toCsv(report) {
   const rows = ['file,meshes,vertices,indices,triangles,materials,diagnostics'];
   for (const model of report.models) {
     rows.push([
-      model.fileName,
-      model.stats.meshCount,
-      model.stats.sceneVertexCount ?? model.stats.vertexCount,
-      model.stats.sceneIndexCount ?? model.stats.indexCount ?? 0,
-      model.stats.sceneTriangleCount ?? model.stats.triangleCount,
-      model.stats.materialCount,
-      model.diagnostics.length
-    ].map(csvCell).join(','));
+      csvCell(model.fileName, { untrustedText: true }),
+      csvCell(model.stats.meshCount),
+      csvCell(model.stats.sceneVertexCount ?? model.stats.vertexCount),
+      csvCell(model.stats.sceneIndexCount ?? model.stats.indexCount ?? 0),
+      csvCell(model.stats.sceneTriangleCount ?? model.stats.triangleCount),
+      csvCell(model.stats.materialCount),
+      csvCell(model.diagnostics.length)
+    ].join(','));
   }
   return rows.join('\r\n');
 }

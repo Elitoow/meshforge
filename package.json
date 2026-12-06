@@ -1,16 +1,20 @@
 {
   "name": "meshforge-experimental",
-  "version": "0.1.0-experimental",
+  "version": "0.1.1-experimental",
   "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/glb.test.js tests/report.test.js tests/privacy.test.js",
+    "test": "node --test tests/glb.test.js tests/glb-hardening.test.js tests/csv-security.test.js tests/report.test.js tests/privacy.test.js tests/workflows.test.js",
     "test:browser": "node --test tests/browser.test.js",
     "build": "node scripts/build-static.js",
     "validate:build": "node scripts/validate-static-build.js",
     "fixtures": "node scripts/create_fixtures.js"
   },
-  "engines": { "node": ">=20.11" },
-  "devDependencies": { "playwright": "^1.58.2" }
+  "engines": {
+    "node": ">=20.11"
+  },
+  "devDependencies": {
+    "playwright": "^1.58.2"
+  }
 }

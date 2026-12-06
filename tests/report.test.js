@@ -9,6 +9,7 @@ const models = [{
 
 test('creates a report from parsed model results without fabricated measurements', () => {
   const report = createReport(models, '2026-01-01T00:00:00.000Z');
+  assert.equal(report.version, '0.1.1-experimental');
   assert.equal(report.models[0].stats.triangleCount, 12);
   assert.equal(report.models[0].fileName, 'mesh, "north".glb');
   assert.equal(report.models[0].stats.bounds.max[1], 1);

@@ -1,53 +1,47 @@
 # MeshForge
 
-**Ferramenta experimental no navegador para inspecionar, visualizar e comparar geometria GLB.**
+**Ferramenta experimental no navegador para inspecionar GLB, visualizar modelos e comparar geometria.**
 
-Kit baseado no navegador para inspeção de GLB, visualização e comparação geométrica voltado ao desenvolvimento de jogos.
+MeshForge lê arquivos binários glTF 2.0 (`.glb`) localmente. A ferramenta pré-visualiza malhas triangulares suportadas, inspeciona hierarquia e transformações da cena, materiais, limites, diagnósticos e contagens geométricas, compara modelos lado a lado e exporta relatórios JSON ou CSV.
 
-**Playground planejado:** [elitoow.github.io/meshforge](https://elitoow.github.io/meshforge/) — ainda não implantado. Quando hospedado, o playground não exigirá instalação.
+![Tela do MeshForge inspecionando montagem sintética, hierarquia, métricas e limites](captures/01-assembly-inspector.png)
 
-O MeshForge lê arquivos binary glTF 2.0 (`.glb`) localmente no navegador. Ele pré-visualiza malhas triangulares compatíveis, inspeciona nós, malhas, materiais, limites e contagens geométricas, compara modelos carregados e exporta relatórios JSON ou CSV.
+## Executar localmente
 
-## Execução local
-
-Requisitos: Python 3 para o servidor estático opcional e Node.js 20.11 ou superior somente para executar testes e regenerar fixtures.
-
-No Windows, execute `start_meshforge.bat`. Ele inicia um servidor restrito ao loopback e abre o navegador. Alternativamente:
-
-```powershell
-python -m http.server 8893 --bind 127.0.0.1
-```
-
-Depois acesse `http://127.0.0.1:8893/`. Não é necessária conta, nuvem, CDN ou instalação de pacote em tempo de execução. Os arquivos importados são processados no navegador e não são enviados.
-
-## Inspeção e comparação
-
-- Selecione arquivos GLB ou arraste-os para a área de assets (limite de 50 MB por arquivo).
-- Gire arrastando, amplie com a roda, mova com Shift-arrastar e redefina com **Fit view**.
-- Ative **Wireframe** ou **Side by side** (os dois primeiros arquivos carregados).
-- Consulte hierarquia da cena, malhas, materiais, referências a texturas, diagnósticos, limites mundiais calculados e contagens de geometria da cena.
-- Exporte o conjunto atual como JSON ou CSV.
-
-Os GLBs de demonstração são sintéticos e gerados por `npm run fixtures`. Buffers e imagens externos não são buscados. URIs de textura aparecem apenas como metadados.
-
-## Testes e pacote estático
+Requisitos: Node.js 20.11+ para testes/build e Python 3 para o servidor estático local opcional. O aplicativo estático não exige instalação de pacotes de runtime.
 
 ```powershell
 npm ci
 npm test
-npx playwright install chromium
-npm run test:browser
 npm run build
+npm run validate:build
+python -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
-O teste Chromium exercita rotas em subcaminho, importação, renderização, comparação, downloads JSON/CSV, layout móvel, erros de console e requisições externas. Ele grava capturas reais em `captures/`. Os arquivos estáticos prontos para Pages são gravados em `dist/`. Esses comandos requerem Node.js 20.11 ou superior.
+Abra `http://127.0.0.1:8000/`. Se a porta estiver ocupada, escolha outra porta local livre. Para o teste Chromium, instale uma vez o navegador de desenvolvimento com `npx playwright install chromium` e execute `npm run test:browser`. O servidor de teste valida o aplicativo compilado em `/meshforge/` e confere downloads reais de JSON/CSV. Ele não grava novas capturas, a menos que `MESHFORGE_WRITE_CAPTURES=1` seja definido explicitamente.
 
-## Escopo e limites
+## Recursos
 
-O parser realiza verificações estruturais e geométricas limitadas. Ele **não** é um validador de conformidade Khronos glTF. Consulte [`docs/GLB-COMPATIBILITY.md`](docs/GLB-COMPATIBILITY.md) e [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). O desenho na viewport é limitado a 100.000 triângulos por modelo; as estatísticas incluem a geometria decodificada mantida dentro dos limites da cena. Se um limite da cena for atingido, um diagnóstico identifica a contagem como parcial. Animações, skinning, morph targets, overrides de sparse accessors, recursos externos `.gltf`, renderização de texturas e desenho que não seja triangular não estão implementados. Não há simplificação de malhas. Comparações mostram contagens medidas e não inferem função LOD.
+- Importação `.glb` por seletor de arquivos ou arrastar e soltar; limite de 50 MiB por arquivo.
+- Pré-visualização WebGL interativa de triângulos, órbita, zoom, pan, ajuste, wireframe e limites visíveis.
+- Hierarquia da cena com transforms matrix/TRS, estatísticas geométricas, materiais e metadados de textura/imagem.
+- Métricas de múltiplos arquivos e comparação visual lado a lado; não gera LOD automaticamente.
+- Downloads locais de relatórios JSON e CSV, com neutralização de fórmulas em nomes de arquivo.
+- Exemplos sintéticos gerados por `npm run fixtures`.
+- Sem analytics, upload, CDN, dependências de runtime ou busca automática de recursos externos.
 
-## Procedência e licença
+## Arquitetura e limitações
 
-O aplicativo, shaders, gerador de fixtures, GLBs sintéticos, testes e documentação foram desenvolvidos sob a direção do proprietário e estão licenciados sob MIT. Componentes de desenvolvimento e CI de terceiros mantêm suas próprias licenças; consulte [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Nenhum modelo privado/proprietário está incluído. Não se declara equivalência histórica com PROPS-GLB01 ou P05.
+O aplicativo é um site estático em HTML/CSS/JavaScript. O leitor GLB é um inspetor de subconjunto com limites, não o Khronos glTF Validator nem uma implementação completa da especificação. Suporta geometria triangular GLB 2.0 com buffers embutidos e transforms selecionados da cena. Buffers/imagens externos aparecem apenas como diagnóstico/metadado e nunca são buscados. Animações, skins, morph targets, overrides de accessors esparsos, decodificação dos pixels de textura e renderização de primitivas não triangulares não estão implementados. O limite de arquivo de 50 MiB e os limites de accessors/cena reduzem o trabalho de pré-visualização, mas não garantem uso de memória uniforme em todos os dispositivos. A renderização visual é limitada a 100.000 triângulos por modelo; os relatórios mantêm as contagens medidas dentro dos limites do parser.
 
-Este candidato ainda não foi publicado.
+Consulte [arquitetura](docs/ARCHITECTURE.md), [compatibilidade GLB](docs/GLB-COMPATIBILITY.md), [segurança](SECURITY.md) e [proveniência/licença](docs/PROVENANCE.md).
+
+## CI e GitHub Pages
+
+O CI executa testes unitários/regressivos, geração dos fixtures, build estático e fluxo Chromium. O deploy do Pages é separado e manual por `workflow_dispatch`. As GitHub Actions estão fixadas em SHAs completos. O site usa recursos locais com caminhos relativos e suporta subdiretório de repositório. Não se afirma que CI remoto ou Pages foram executados até que isso ocorra.
+
+## Licença e proveniência
+
+A licença MIT incluída aplica-se somente ao código MeshForge e materiais sintéticos próprios autorizados pelo proprietário. Playwright é dependência apenas de desenvolvimento sob Apache-2.0; não é incluído no aplicativo. A implementação histórica não tem histórico Git completo, e o proprietário não pode confirmar se componentes de terceiros foram incorporados durante o desenvolvimento. A revisão limitada dos arquivos atuais não encontrou esses componentes, mas não prova sua ausência histórica. Consulte [avisos de terceiros](THIRD_PARTY_NOTICES.md). Esta candidata não foi publicada.
+
+MeshForge faz inspeção estrutural e geométrica. Não é catálogo oficial, validador certificado ou substituto de QA especializado de assets.

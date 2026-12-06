@@ -1,7 +1,5 @@
 node_modules/
 dist/
 .serena/
-/reports/
-/captures/
 .meshforge-server.pid
 *.log

@@ -64,8 +64,16 @@ function transformPositions(positions, matrix) {
 function applyScene(document, geometry, diagnostics) {
   const nodes = document.nodes || [];
   const scenes = document.scenes || [];
-  const activeScene = scenes[document.scene ?? 0];
-  const roots = activeScene?.nodes || nodes.map((_, index) => index).filter(index => !nodes.some(node => node.children?.includes(index)));
+  const activeSceneIndex = document.scene ?? 0;
+  const activeScene = Number.isSafeInteger(activeSceneIndex) && activeSceneIndex >= 0 ? scenes[activeSceneIndex] : null;
+  if (scenes.length && !activeScene) diagnostic(diagnostics, 'error', 'SCENE_MISSING', 'The selected scene does not exist.');
+  let roots;
+  if (activeScene?.nodes !== undefined) {
+    if (!Array.isArray(activeScene.nodes)) {
+      diagnostic(diagnostics, 'error', 'SCENE_NODES_INVALID', 'The active scene nodes field must be an array.');
+      roots = [];
+    } else roots = activeScene.nodes;
+  } else roots = nodes.map((_, index) => index).filter(index => !nodes.some(node => node.children?.includes(index)));
   const instances = [];
   let sceneComponents = 0;
   let sceneLimitReported = false;
@@ -83,8 +91,29 @@ function applyScene(document, geometry, diagnostics) {
       diagnostic(diagnostics, 'error', 'NODE_CYCLE', `Scene node cycle detected at node ${index}.`);
       return null;
     }
+    const transformKeys = ['translation', 'rotation', 'scale'];
+    let transformValid = true;
+    if (node.matrix !== undefined) {
+      if (!Array.isArray(node.matrix) || node.matrix.length !== 16 || !node.matrix.every(Number.isFinite)) {
+        diagnostic(diagnostics, 'error', 'NODE_TRANSFORM_INVALID', `Node ${index} has an invalid matrix transform.`);
+        transformValid = false;
+      }
+      if (transformKeys.some(key => node[key] !== undefined)) {
+        diagnostic(diagnostics, 'error', 'NODE_TRANSFORM_CONFLICT', `Node ${index} combines matrix and TRS transforms.`);
+        transformValid = false;
+      }
+    } else {
+      for (const [key, length] of [['translation', 3], ['rotation', 4], ['scale', 3]]) {
+        if (node[key] !== undefined && (!Array.isArray(node[key]) || node[key].length !== length || !node[key].every(Number.isFinite))) {
+          diagnostic(diagnostics, 'error', 'NODE_TRANSFORM_INVALID', `Node ${index} has an invalid ${key} transform.`);
+          transformValid = false;
+        }
+      }
+    }
+    if (!transformValid) return null;
     const world = multiply4(parentMatrix, nodeMatrix(node));
     const nodeResult = { index, name: node.name || `Node ${index + 1}`, meshIndex: Number.isInteger(node.mesh) ? node.mesh : null, children: [] };
+    if (node.mesh !== undefined && !Number.isSafeInteger(node.mesh)) diagnostic(diagnostics, 'error', 'NODE_MESH_INVALID', `Node ${index} has an invalid mesh index.`);
     if (Number.isInteger(node.mesh)) {
       const items = geometry[node.mesh];
       if (!items) diagnostic(diagnostics, 'error', 'NODE_MESH_MISSING', `Node ${index} references missing mesh ${node.mesh}.`);
@@ -99,7 +128,12 @@ function applyScene(document, geometry, diagnostics) {
       }
     }
     const nextPath = new Set(path); nextPath.add(index);
-    nodeResult.children = (node.children || []).map(child => visit(child, world, nextPath)).filter(Boolean);
+    let children = node.children ?? [];
+    if (!Array.isArray(children) || children.some(child => !Number.isSafeInteger(child) || child < 0)) {
+      diagnostic(diagnostics, 'error', 'NODE_CHILDREN_INVALID', `Node ${index} has invalid child node references.`);
+      children = [];
+    }
+    nodeResult.children = children.map(child => visit(child, world, nextPath)).filter(Boolean);
     return nodeResult;
   }
   const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -120,16 +154,27 @@ export function parseGlb(input) {
   let offset = 12;
   let jsonBytes = null;
   let binary = new Uint8Array();
+  let binSeen = false;
+  let chunkIndex = 0;
   while (offset < declaredLength) {
     if (offset + 8 > declaredLength) throw new Error('GLB chunk header is truncated.');
     const length = view.getUint32(offset, true);
     const type = view.getUint32(offset + 4, true);
     const start = offset + 8;
     const end = start + length;
+    if (length % 4 !== 0) throw new Error('GLB chunk lengths must be a multiple of four bytes.');
     if (end > declaredLength) throw new Error('GLB chunk exceeds the declared file length.');
-    if (type === JSON_CHUNK && jsonBytes === null) jsonBytes = bytes.subarray(start, end);
-    else if (type === BIN_CHUNK) binary = bytes.subarray(start, end);
+    if (chunkIndex === 0 && type !== JSON_CHUNK) throw new Error('The GLB JSON chunk must be first.');
+    if (type === JSON_CHUNK) {
+      if (jsonBytes !== null) throw new Error('GLB contains a duplicate JSON chunk.');
+      jsonBytes = bytes.subarray(start, end);
+    } else if (type === BIN_CHUNK) {
+      if (binSeen) throw new Error('GLB contains a duplicate BIN chunk.');
+      binSeen = true;
+      binary = bytes.subarray(start, end);
+    }
     offset = end;
+    chunkIndex++;
   }
   if (!jsonBytes) throw new Error('GLB has no JSON chunk.');
   let document;
@@ -139,6 +184,16 @@ export function parseGlb(input) {
     throw new Error('GLB JSON chunk is not valid JSON.');
   }
 
+  if (!document || typeof document !== 'object' || Array.isArray(document)) throw new Error('GLB JSON root must be an object.');
+  const arrayFields = ['buffers', 'bufferViews', 'accessors', 'meshes', 'materials', 'nodes', 'scenes', 'images', 'textures', 'extensionsRequired'];
+  for (const field of arrayFields) {
+    if (document[field] !== undefined && !Array.isArray(document[field])) throw new Error(`GLB JSON field ${field} must be an array.`);
+    if (Array.isArray(document[field]) && field !== 'extensionsRequired' && document[field].some(item => !item || typeof item !== 'object' || Array.isArray(item))) {
+      throw new Error(`GLB JSON field ${field} must contain objects.`);
+    }
+  }
+  if (Array.isArray(document.extensionsRequired) && document.extensionsRequired.some(item => typeof item !== 'string')) throw new Error('GLB JSON field extensionsRequired must contain strings.');
+
   const diagnostics = [];
   let totalAccessorComponents = 0;
   if (document.asset?.version !== '2.0') diagnostic(diagnostics, 'error', 'GLTF_VERSION', 'The document does not declare glTF 2.0.');
@@ -147,14 +202,22 @@ export function parseGlb(input) {
   if ((document.images || []).some(image => image.uri)) diagnostic(diagnostics, 'warning', 'EXTERNAL_IMAGE', 'External image references are displayed as metadata only and are never fetched.');
   if ((document.extensionsRequired || []).length) diagnostic(diagnostics, 'warning', 'REQUIRED_EXTENSIONS', `Required glTF extensions are not interpreted by this preview: ${document.extensionsRequired.join(', ')}.`);
   for (const [index, buffer] of (document.buffers || []).entries()) {
-    if (index === 0 && Number.isFinite(buffer.byteLength) && buffer.byteLength > binary.byteLength) {
+    if (!Number.isSafeInteger(buffer.byteLength) || buffer.byteLength < 0) {
+      diagnostic(diagnostics, 'error', 'BUFFER_INVALID', `Buffer ${index} has an invalid byteLength.`);
+      continue;
+    }
+    if (index === 0 && buffer.byteLength > binary.byteLength) {
       diagnostic(diagnostics, 'error', 'BUFFER_OUT_OF_BOUNDS', `Buffer 0 declares ${buffer.byteLength} bytes but the BIN chunk contains ${binary.byteLength}.`);
     }
   }
   const bufferViews = document.bufferViews || [];
   for (const [index, item] of bufferViews.entries()) {
-    const start = item.byteOffset || 0;
-    if (item.buffer !== 0 || start < 0 || item.byteLength < 0 || start + item.byteLength > binary.byteLength) {
+    const start = item.byteOffset === undefined ? 0 : item.byteOffset;
+    if (!Number.isSafeInteger(item.buffer) || item.buffer < 0 || !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(item.byteLength) || item.byteLength < 0 || !Number.isSafeInteger(start + item.byteLength) || (item.byteStride !== undefined && (!Number.isSafeInteger(item.byteStride) || item.byteStride < 4 || item.byteStride > 252 || item.byteStride % 4 !== 0))) {
+      diagnostic(diagnostics, 'error', 'BUFFER_VIEW_INVALID', `Buffer view ${index} has invalid buffer, byteOffset, or byteLength values.`);
+      continue;
+    }
+    if (item.buffer !== 0 || start + item.byteLength > binary.byteLength) {
       diagnostic(diagnostics, 'error', 'BUFFER_VIEW_OUT_OF_BOUNDS', `Buffer view ${index} is outside the embedded BIN chunk.`);
     }
   }
@@ -167,7 +230,7 @@ export function parseGlb(input) {
     }
     const component = COMPONENTS[accessor.componentType];
     const width = TYPE_WIDTH[accessor.type];
-    if (!component || !width || !Number.isInteger(accessor.count) || accessor.count < 0) {
+    if (!component || !width || !Number.isSafeInteger(accessor.count) || accessor.count < 0) {
       diagnostic(diagnostics, 'error', 'ACCESSOR_UNSUPPORTED', `Accessor ${index} uses an unsupported component type, shape, or count.`);
       return [];
     }
@@ -193,10 +256,15 @@ export function parseGlb(input) {
       return [];
     }
     const elementBytes = component[0] * width;
-    const stride = bufferView.byteStride || elementBytes;
-    const relative = accessor.byteOffset || 0;
+    const explicitStride = bufferView.byteStride !== undefined;
+    const stride = explicitStride ? bufferView.byteStride : elementBytes;
+    const relative = accessor.byteOffset === undefined ? 0 : accessor.byteOffset;
+    if (!Number.isSafeInteger(relative) || relative < 0 || !Number.isSafeInteger(stride) || stride < elementBytes || stride > 252 || (explicitStride && stride % 4 !== 0)) {
+      diagnostic(diagnostics, 'error', 'ACCESSOR_LAYOUT_INVALID', `Accessor ${index} has invalid byteOffset or byteStride values.`);
+      return [];
+    }
     const requiredEnd = relative + (accessor.count ? (accessor.count - 1) * stride + elementBytes : 0);
-    if (relative < 0 || stride < elementBytes || requiredEnd > bufferView.byteLength) {
+    if (requiredEnd > bufferView.byteLength) {
       diagnostic(diagnostics, 'error', 'ACCESSOR_OUT_OF_BOUNDS', `Accessor ${index} exceeds buffer view ${viewIndex}.`);
       return [];
     }
@@ -227,7 +295,16 @@ export function parseGlb(input) {
     geometry[meshIndex] = [];
     let meshVertices = 0;
     let meshTriangles = 0;
-    for (const [primitiveIndex, primitive] of (mesh.primitives || []).entries()) {
+    if (!Array.isArray(mesh.primitives)) {
+      diagnostic(diagnostics, 'error', 'MESH_PRIMITIVES_INVALID', `Mesh ${meshIndex} primitives must be an array.`);
+      meshRows.push({ index: meshIndex, name: mesh.name || `Mesh ${meshIndex + 1}`, vertexCount: 0, triangleCount: 0, primitiveCount: 0 });
+      continue;
+    }
+    for (const [primitiveIndex, primitive] of mesh.primitives.entries()) {
+      if (!primitive || typeof primitive !== 'object' || Array.isArray(primitive)) {
+        diagnostic(diagnostics, 'error', 'PRIMITIVE_INVALID', `Mesh ${meshIndex}, primitive ${primitiveIndex} must be an object.`);
+        continue;
+      }
       const positionIndex = primitive.attributes?.POSITION;
       if (!Number.isInteger(positionIndex)) {
         diagnostic(diagnostics, 'error', 'POSITION_MISSING', `Mesh ${meshIndex}, primitive ${primitiveIndex} has no POSITION accessor.`);

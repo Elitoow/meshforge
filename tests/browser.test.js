@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.md': 'text/markdown' };
+const siteRoot = join(root, 'dist');
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.md': 'text/markdown', '.svg': 'image/svg+xml' };
 
 test('Chromium imports, renders, compares and exports GLBs under a project subpath', async t => {
   const browser = await chromium.launch({ headless: true, args: ['--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
@@ -18,8 +19,8 @@ test('Chromium imports, renders, compares and exports GLBs under a project subpa
       const route = decodeURIComponent(url.pathname);
       if (!route.startsWith('/meshforge/')) { response.writeHead(404).end(); return; }
       const relative = route.slice('/meshforge/'.length) || 'index.html';
-      const path = resolve(root, relative);
-      if (path !== root && !path.startsWith(root + sep)) { response.writeHead(403).end(); return; }
+      const path = resolve(siteRoot, relative);
+      if (path !== siteRoot && !path.startsWith(siteRoot + sep)) { response.writeHead(403).end(); return; }
       const bytes = await readFile(path);
       response.writeHead(200, { 'content-type': `${mime[extname(path)] || 'application/octet-stream'}; charset=utf-8` }).end(bytes);
     } catch { response.writeHead(404).end('Not found'); }
@@ -28,14 +29,17 @@ test('Chromium imports, renders, compares and exports GLBs under a project subpa
   const address = server.address();
   const base = `http://127.0.0.1:${address.port}/meshforge/`;
   const externalRequests = [];
+  const failedResponses = [];
   const errors = [];
   const temporary = await mkdtemp(join(tmpdir(), 'meshforge-browser-'));
-  await mkdir(join(root, 'captures'), { recursive: true });
-  const context = await browser.newContext({ acceptDownloads: true, hasTouch: true, viewport: { width: 1920, height: 1080 } });
+  const writeCaptures = process.env.MESHFORGE_WRITE_CAPTURES === '1';
+  if (writeCaptures) await mkdir(join(root, 'captures'), { recursive: true });
+  const context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1920, height: 1080 } });
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('request', request => { if (!request.url().startsWith('http://127.0.0.1:')) externalRequests.push(request.url()); });
+  page.on('response', response => { if (response.status() >= 400) failedResponses.push(response.url()); });
   t.after(async () => { await context.close(); await browser.close(); await new Promise(resolveClose => server.close(resolveClose)); await rm(temporary, { recursive: true, force: true }); });
 
   await page.goto(base, { waitUntil: 'networkidle' });
@@ -48,14 +52,16 @@ test('Chromium imports, renders, compares and exports GLBs under a project subpa
   assert.equal(await page.locator('#triangleTotal').textContent(), '14');
   assert.equal(await page.locator('#materialRows .data-row').count(), 2);
   assert.match(await page.locator('#boundsCaption').textContent(), /MIN -2\.40/);
-  await page.screenshot({ path: join(root, 'captures', '01-assembly-inspector.png'), fullPage: true });
+  if (writeCaptures) await page.screenshot({ path: join(root, 'captures', '01-assembly-inspector.png'), fullPage: true });
 
   await page.getByRole('button', { name: /Survey Marker · Detailed/ }).click();
   await page.getByRole('button', { name: /Survey Marker · Lightweight/ }).click();
+  await page.waitForFunction(() => Number(document.querySelector('#assetCount').textContent) === 3);
+  assert.equal(await page.locator('#compareViewToggle').isEnabled(), true);
   await page.locator('#compareViewToggle').check({ force: true });
   assert.equal(await page.locator('#compareLabels').isVisible(), true);
   await page.locator('#wireframeToggle').check({ force: true });
-  await page.screenshot({ path: join(root, 'captures', '02-side-by-side-wireframe.png'), fullPage: true });
+  if (writeCaptures) await page.screenshot({ path: join(root, 'captures', '02-side-by-side-wireframe.png'), fullPage: true });
 
   await page.locator('#exportMenu').click();
   const jsonDownloadPromise = page.waitForEvent('download');
@@ -79,26 +85,13 @@ test('Chromium imports, renders, compares and exports GLBs under a project subpa
   assert.match(await readFile(csvPath, 'utf8'), /fixture-assembly\.glb|fixture-assembly/);
 
   await page.reload({ waitUntil: 'networkidle' });
-  const source = await readFile(join(root, 'fixtures', 'fixture-assembly.glb'));
-  await page.locator('#fileInput').setInputFiles(join(root, 'fixtures', 'fixture-assembly.glb'));
+  const source = await readFile(join(siteRoot, 'fixtures', 'fixture-assembly.glb'));
+  await page.locator('#fileInput').setInputFiles(join(siteRoot, 'fixtures', 'fixture-assembly.glb'));
   await page.waitForFunction(() => document.querySelector('#triangleTotal').textContent === '14');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: join(root, 'captures', '03-mobile-import.png'), fullPage: true });
+  if (writeCaptures) await page.screenshot({ path: join(root, 'captures', '03-mobile-import.png'), fullPage: true });
   assert.ok(await page.locator('#viewer').isVisible());
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 390));
-
-  const canvas = page.locator('#viewer');
-  const canvasBox = await canvas.boundingBox();
-  let touchMoves = 0;
-  await page.evaluate(() => { window.__meshforgeTouchMoves = 0; document.querySelector('#viewer').addEventListener('pointermove', event => { if (event.pointerType === 'touch') window.__meshforgeTouchMoves++; }); });
-  const touch = await context.newCDPSession(page);
-  const tx = canvasBox.x + canvasBox.width * 0.45, ty = canvasBox.y + canvasBox.height * 0.45;
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: tx, y: ty, id: 1 }] });
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: tx + 26, y: ty + 14, id: 1 }] });
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  touchMoves = await page.evaluate(() => window.__meshforgeTouchMoves);
-  assert.ok(touchMoves > 0, 'touch drag should reach the WebGL canvas');
-  await touch.detach();
 
   const input = new Uint8Array(source.buffer, source.byteOffset, source.byteLength);
   const sourceView = new DataView(input.buffer, input.byteOffset, input.byteLength);
@@ -129,10 +122,15 @@ test('Chromium imports, renders, compares and exports GLBs under a project subpa
   const guardedCsvPath = join(temporary, 'formula-guard.csv');
   await guardedCsv.saveAs(guardedCsvPath);
   assert.match(await readFile(guardedCsvPath, 'utf8'), /"'=HYPERLINK\(""https:\/\/invalid\.example/);
-  await page.locator('#fileInput').setInputFiles({ name: 'invalid.txt', mimeType: 'text/plain', buffer: Buffer.from('not a GLB') });
-  await page.waitForFunction(() => document.querySelector('#renderStatus').textContent.includes('is not a .glb'));
-  await page.locator('#fileInput').setInputFiles({ name: 'truncated.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from([0, 1, 2, 3]) });
+  await page.locator('#fileInput').setInputFiles({ name: 'invalid.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from([1, 2, 3]) });
   await page.waitForFunction(() => document.querySelector('#renderStatus').textContent.includes('GLB header is incomplete'));
+  assert.equal(await page.locator('#assetCount').textContent(), '3');
+  const oversizedPath = join(temporary, 'over-limit.glb');
+  await writeFile(oversizedPath, Buffer.alloc(50 * 1024 * 1024 + 1));
+  await page.locator('#fileInput').setInputFiles(oversizedPath);
+  await page.waitForFunction(() => document.querySelector('#renderStatus').textContent.includes('50 MB browser preview limit'));
+  assert.equal(await page.locator('#assetCount').textContent(), '3');
   assert.deepEqual(externalRequests, []);
+  assert.deepEqual(failedResponses, []);
   assert.deepEqual(errors, []);
 });

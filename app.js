@@ -157,4 +157,3 @@ canvas.addEventListener('pointerup',()=>state.dragging=null);canvas.addEventList
 window.addEventListener('resize',draw);
 try { initGL(); setText('renderStatus','WebGL ready'); } catch(error) { showError(error.message); }
 render();
-

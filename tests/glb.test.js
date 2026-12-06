@@ -7,12 +7,13 @@ import { parseGlb } from '../src/glb.js';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
-function makeTriangleGlb({ shortIndexView = false, hugeAccessor = false, translation = null, parentTranslation = null, mode = 4 } = {}) {
+function makeTriangleGlb({ shortIndexView = false, hugeAccessor = false, translation = null, parentTranslation = null, mode = 4, scale = null, rotation = null, matrix = null } = {}) {
   const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
   const indices = new Uint16Array([0, 1, 2]);
   const bin = new Uint8Array(positions.byteLength + indices.byteLength);
   bin.set(new Uint8Array(positions.buffer), 0);
   bin.set(new Uint8Array(indices.buffer), positions.byteLength);
+  const transform = { ...(translation ? { translation } : {}), ...(scale ? { scale } : {}), ...(rotation ? { rotation } : {}), ...(matrix ? { matrix } : {}) };
   const doc = {
     asset: { version: '2.0' },
     buffers: [{ byteLength: bin.byteLength }],
@@ -26,15 +27,17 @@ function makeTriangleGlb({ shortIndexView = false, hugeAccessor = false, transla
     ],
     meshes: [{ name: 'Triangle', primitives: [{ attributes: { POSITION: 0 }, indices: 1, mode }] }],
     nodes: parentTranslation
-      ? [{ name: 'Parent', translation: parentTranslation, children: [1] }, { name: 'Root Node', mesh: 0, ...(translation ? { translation } : {}) }]
-      : [{ name: 'Root Node', mesh: 0, ...(translation ? { translation } : {}) }],
+      ? [{ name: 'Parent', translation: parentTranslation, children: [1] }, { name: 'Root Node', mesh: 0, ...transform }]
+      : [{ name: 'Root Node', mesh: 0, ...transform }],
     scenes: [{ nodes: [0] }],
     scene: 0
   };
   const json = new TextEncoder().encode(JSON.stringify(doc));
   const jsonPadded = new Uint8Array((json.length + 3) & ~3).fill(0x20);
   jsonPadded.set(json);
-  const total = 12 + 8 + jsonPadded.length + 8 + bin.length;
+  const binPadded = new Uint8Array((bin.byteLength + 3) & ~3);
+  binPadded.set(bin);
+  const total = 12 + 8 + jsonPadded.length + 8 + binPadded.length;
   const out = new ArrayBuffer(total);
   const view = new DataView(out);
   view.setUint32(0, 0x46546c67, true);
@@ -44,9 +47,9 @@ function makeTriangleGlb({ shortIndexView = false, hugeAccessor = false, transla
   view.setUint32(16, 0x4e4f534a, true);
   new Uint8Array(out, 20, jsonPadded.length).set(jsonPadded);
   const binHeader = 20 + jsonPadded.length;
-  view.setUint32(binHeader, bin.length, true);
+  view.setUint32(binHeader, binPadded.length, true);
   view.setUint32(binHeader + 4, 0x004e4942, true);
-  new Uint8Array(out, binHeader + 8).set(bin);
+  new Uint8Array(out, binHeader + 8).set(binPadded);
   return out;
 }
 
@@ -71,6 +74,21 @@ test('applies scene node translations to visible geometry and world bounds', () 
   assert.equal(result.sceneGraph[0].name, 'Root Node');
 });
 
+test('applies node scale, quaternion rotation, and matrix transforms to world bounds', () => {
+  const scaled = parseGlb(makeTriangleGlb({ scale: [2, 3, 4] }));
+  assert.deepEqual(scaled.stats.sceneBounds.min, [0, 0, 0]);
+  assert.deepEqual(scaled.stats.sceneBounds.max, [2, 3, 0]);
+
+  const halfTurn = Math.SQRT1_2;
+  const rotated = parseGlb(makeTriangleGlb({ rotation: [0, 0, halfTurn, halfTurn] }));
+  rotated.stats.sceneBounds.min.forEach((value, index) => assert.ok(Math.abs(value - [-1, 0, 0][index]) < 1e-12));
+  rotated.stats.sceneBounds.max.forEach((value, index) => assert.ok(Math.abs(value - [0, 1, 0][index]) < 1e-12));
+
+  const matrix = [2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 4, 0, 5, 6, 7, 1];
+  const matrixResult = parseGlb(makeTriangleGlb({ matrix }));
+  assert.deepEqual(matrixResult.stats.sceneBounds.min, [5, 6, 7]);
+  assert.deepEqual(matrixResult.stats.sceneBounds.max, [7, 9, 7]);
+});
 test('composes parent and child node translations in the scene hierarchy', () => {
   const result = parseGlb(makeTriangleGlb({ translation: [4, -2, 3], parentTranslation: [1, 3, -1] }));
   assert.deepEqual(result.stats.sceneBounds.min, [5, 1, 2]);
@@ -142,4 +160,3 @@ test('rejects accessor declarations that exceed the bounded preview budget', () 
   const result = parseGlb(makeTriangleGlb({ hugeAccessor: true }));
   assert.equal(result.diagnostics.some(x => x.code === 'ACCESSOR_LIMIT' && x.severity === 'error'), true);
 });
-

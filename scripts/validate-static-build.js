@@ -6,8 +6,11 @@ import { parseGlb } from '../src/glb.js';
 const root = join(import.meta.dirname, '..');
 const dist = join(root, 'dist');
 const allowedFiles = new Set([
-  'README.md', 'README.pt-BR.md', 'app.js', 'index.html', 'styles.css',
+  'README.md', 'README.pt-BR.md', 'LICENSE', 'SECURITY.md', 'THIRD_PARTY_NOTICES.md',
+  'index.html', 'app.js', 'styles.css', 'favicon.svg',
+  'docs/ARCHITECTURE.md', 'docs/GLB-COMPATIBILITY.md', 'docs/PROVENANCE.md',
   'src/glb.js', 'src/report.js',
+  'captures/01-assembly-inspector.png', 'captures/02-side-by-side-wireframe.png', 'captures/03-mobile-import.png',
   'fixtures/fixture-assembly.glb', 'fixtures/fixture-cube-detailed.glb',
   'fixtures/fixture-cube-lightweight.glb', 'fixtures/fixture-pyramid.glb'
 ]);
@@ -24,7 +27,7 @@ async function walk(directory) {
 }
 
 const actualFiles = new Set(await walk(dist));
-assert.deepEqual([...actualFiles].sort(), [...allowedFiles].sort(), 'static build must match the reviewed file allowlist');
+assert.deepEqual([...actualFiles].sort(), [...allowedFiles].sort(), 'static build must match the reviewed public allowlist');
 for (const relativePath of allowedFiles) {
   const content = await readFile(join(dist, relativePath));
   assert.ok(content.length > 0, `empty static artifact: ${relativePath}`);
@@ -34,5 +37,6 @@ for (const relativePath of allowedFiles) {
 const html = await readFile(join(dist, 'index.html'), 'utf8');
 assert.match(html, /app\.js/);
 assert.match(html, /styles\.css/);
+assert.match(html, /favicon\.svg/);
 assert.doesNotMatch(html, /https?:\/\//i, 'HTML must not reference remote resources');
-console.log(`Static artifact validation passed: ${actualFiles.size} allowlisted files; 4 GLB fixtures parsed.`);
+console.log(`Static artifact validation passed: ${actualFiles.size} allowlisted files; four synthetic GLB fixtures parsed.`);
