@@ -4,7 +4,7 @@
 
 A browser-based GLB inspection, visualization and geometry comparison toolkit for game development.
 
-**Planned playground:** [elitoow.github.io/meshforge](https://elitoow.github.io/meshforge/) — not deployed yet. Once hosted, no installation will be required for the live playground.
+**Live playground:** [Open MeshForge](https://elitoow.github.io/meshforge/) — no installation required. Imported models are processed locally in your browser and are not uploaded.
 
 MeshForge reads binary glTF 2.0 (`.glb`) files locally in the browser. It previews supported triangle meshes, inspects scene nodes, meshes, materials, bounds, and geometry counts, compares loaded models, and exports JSON or CSV reports.
 
@@ -49,5 +49,3 @@ The parser performs bounded structural and geometry checks. It is **not** a Khro
 ## Provenance and license
 
 The application, shaders, fixture generator, synthetic GLBs, tests and documentation were developed under the owner's direction and are licensed under MIT. Third-party development and CI components retain their own licenses; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). No private/proprietary model assets are included. No historical equivalence with PROPS-GLB01 or P05 is claimed.
-
-This candidate has not been published.
