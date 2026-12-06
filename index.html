@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111713">
+  <title>MeshForge — GLB Inspection Toolkit</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="MeshForge home"><span class="brand-mark">M</span><span><b>MeshForge</b><small>GLB INSPECTION TOOLKIT</small></span></a>
+    <div class="topbar-center"><span class="status-dot"></span> LOCAL SESSION <span class="divider">/</span> FILES STAY ON THIS DEVICE</div>
+    <button id="themeToggle" class="icon-button" title="Toggle interface theme" aria-label="Toggle interface theme">◐</button>
+  </header>
+  <main class="workspace">
+    <aside class="rail panel">
+      <div class="panel-heading"><div><span class="eyebrow">WORKSPACE</span><h1>Assets</h1></div><span id="assetCount" class="count-pill">0</span></div>
+      <label class="dropzone" id="dropzone"><input id="fileInput" type="file" accept=".glb,model/gltf-binary" multiple><span class="upload-icon">↑</span><b>Import GLB files</b><small>Drop files here or browse<br>Up to 50 MB per file</small></label>
+      <div class="section-label">DEMO ASSETS <span>LOCAL</span></div>
+      <div class="demo-list">
+        <button class="demo-item" data-demo="fixture-cube-detailed.glb"><span class="file-icon">GLB</span><span><b>Survey Marker · Detailed</b><small>Generated synthetic fixture</small></span><span class="arrow">↗</span></button>
+        <button class="demo-item" data-demo="fixture-cube-lightweight.glb"><span class="file-icon">GLB</span><span><b>Survey Marker · Lightweight</b><small>Generated synthetic fixture</small></span><span class="arrow">↗</span></button>
+        <button class="demo-item" data-demo="fixture-pyramid.glb"><span class="file-icon">GLB</span><span><b>Signal Beacon</b><small>Generated synthetic mesh</small></span><span class="arrow">↗</span></button>
+        <button class="demo-item" data-demo="fixture-assembly.glb"><span class="file-icon">GLB</span><span><b>Assembly Study</b><small>Nested multi-material scene</small></span><span class="arrow">↗</span></button>
+      </div>
+      <div class="section-label list-label">LOADED MODELS <span id="modelCount">0</span></div>
+      <div id="modelList" class="model-list"><p class="empty">Import a model or load a demo to begin.</p></div>
+      <div class="rail-footer"><span class="privacy-lock">▣</span><span>Runs offline in your browser.<br>No uploads or telemetry.</span></div>
+    </aside>
+
+    <section class="viewport panel">
+      <div class="view-toolbar"><div><span class="eyebrow">3D VIEWPORT</span><span id="activeModelName" class="view-title">No model selected</span></div><div class="view-actions"><label class="toggle"><input id="wireframeToggle" type="checkbox"><span class="toggle-track"></span> Wireframe</label><label class="toggle"><input id="compareViewToggle" type="checkbox"><span class="toggle-track"></span> Side by side</label><button id="resetView" class="small-button">Fit view</button></div></div>
+      <div class="canvas-wrap"><canvas id="viewer" aria-label="Interactive 3D model viewport"></canvas><div id="compareLabels" class="compare-labels" hidden><span id="compareLeft"></span><span id="compareRight"></span></div><div id="viewerEmpty" class="viewer-empty"><div class="empty-glyph">◇</div><b>Load a model to inspect</b><span>Drag to orbit · Scroll to zoom · Shift-drag to pan</span><button id="loadDemo" class="primary-button">Load demo model</button></div><div class="view-corner">PERSPECTIVE <span>·</span> Y UP</div></div>
+      <div class="view-footer"><span><i class="legend-dot"></i> Surface preview</span><span id="renderStatus">WebGL ready</span><span>MeshForge <strong>EXPERIMENTAL</strong></span></div>
+    </section>
+
+    <aside class="inspector panel">
+      <div class="panel-heading"><div><span class="eyebrow">INSPECTOR</span><h2>Analysis</h2></div><button id="exportMenu" class="small-button">Export report ↓</button></div>
+      <div class="export-options" id="exportOptions"><button data-export="json">Download JSON</button><button data-export="csv">Download CSV</button></div>
+      <div class="summary-strip"><div><span id="meshTotal">—</span><small>MESHES</small></div><div><span id="vertexTotal">—</span><small>VERTICES</small></div><div><span id="indexTotal">—</span><small>INDICES</small></div><div><span id="triangleTotal">—</span><small>TRIANGLES</small></div></div>
+      <section class="inspector-section"><div class="section-title">DIMENSIONS <span>LOCAL UNITS</span></div><div class="dimension-row"><span>X</span><b id="dimX">—</b><span>Y</span><b id="dimY">—</b><span>Z</span><b id="dimZ">—</b></div><div class="bounds-caption" id="boundsCaption">Bounding box appears after import</div></section>
+      <section class="inspector-section"><div class="section-title">SCENE HIERARCHY <span id="hierarchyLabel">0 NODES</span></div><div id="hierarchyRows" class="tree-list empty-list">No scene nodes</div></section>
+      <section class="inspector-section"><div class="section-title">MESHES <span id="meshLabel">0 ITEMS</span></div><div id="meshRows" class="data-list empty-list">No mesh data</div></section>
+      <section class="inspector-section"><div class="section-title">MATERIALS <span id="materialLabel">0 ITEMS</span></div><div id="materialRows" class="data-list empty-list">No materials found</div></section>
+      <section class="inspector-section"><div class="section-title">TEXTURES <span id="textureLabel">0 ITEMS</span></div><div id="textureRows" class="data-list empty-list">No textures found</div></section>
+      <section class="inspector-section lod-section"><div class="section-title">MODEL COMPARISON <span>LOADED FILES</span></div><div id="lodRows" class="lod-list empty-list">Load two or more models to compare geometry.</div></section>
+      <section class="inspector-section diagnostics-section"><div class="section-title">DIAGNOSTICS <span id="diagnosticCount">0 ISSUES</span></div><div id="diagnostics" class="diagnostics empty-list">No validation run</div></section>
+    </aside>
+  </main>
+  <footer class="bottomline"><span>MESHFORGE <i>·</i> GAME DEVELOPMENT TOOLS</span><span>GLB 2.0 <i>·</i> CLIENT-SIDE PROCESSING</span><a href="./README.md">ABOUT THIS EXPERIMENT</a></footer>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
