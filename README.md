@@ -6,6 +6,8 @@ MeshForge reads binary glTF 2.0 (`.glb`) files locally. It previews supported tr
 
 ![MeshForge assembly inspector showing synthetic scene hierarchy, geometry metrics and bounds](captures/01-assembly-inspector.png)
 
+![MeshForge side-by-side wireframe comparison](captures/02-side-by-side-wireframe.png)
+
 ## Run locally
 
 Requirements: Node.js 20.11+ for tests/build and Python 3 for the optional local static server. No runtime package installation is needed to use the built static app.
@@ -42,6 +44,6 @@ CI runs unit/regression tests, fixture generation, static build and Chromium flo
 
 ## License and provenance
 
-The included MIT license applies to owner-authorized MeshForge project code and synthetic project materials only. Playwright is a development-only dependency under Apache-2.0; it is not bundled into the application. The historical implementation has no complete Git history, and the owner cannot confirm whether third-party components were incorporated in development. This bounded file review found no such component in the current candidate but cannot prove historical absence. See [third-party notices](THIRD_PARTY_NOTICES.md). This candidate is not published.
+The included MIT license applies to owner-authorized MeshForge project code and synthetic project materials only. Playwright is a development-only dependency under Apache-2.0; it is not bundled into the application. The historical implementation has no complete Git history, and the owner cannot confirm whether third-party components were incorporated in development. This bounded file review found no such component in the current candidate but cannot prove historical absence. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
 MeshForge performs structural and geometry inspection only. It is not an official catalog, certified validator, or substitute for domain-specific asset QA.
