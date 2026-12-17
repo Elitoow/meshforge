@@ -40,6 +40,13 @@ Consulte [arquitetura](docs/ARCHITECTURE.md), [compatibilidade GLB](docs/GLB-COM
 
 O CI executa testes unitários/regressivos, geração dos fixtures, build estático e fluxo Chromium. O deploy do Pages é separado e manual por `workflow_dispatch`. As GitHub Actions estão fixadas em SHAs completos. O site usa recursos locais com caminhos relativos e suporta subdiretório de repositório. Não se afirma que CI remoto ou Pages foram executados até que isso ocorra.
 
+## Histórico do projeto
+
+- **Publicação:** repositório criado em 2026-12-06.
+- **Linha de origem:** As datas originais de desenvolvimento não foram verificadas; a data de criação do repositório é a única data verificada.
+- **Último push verificado:** 2026-12-16. Estado: experimental.
+- **Desenvolvimento e uso de IA:** A maior parte do código foi gerada com assistentes de IA (incluindo Codex, ChatGPT e Claude) sob a direção do autor; algumas partes foram escritas pelo autor. Não se reivindica autoria linha a linha. Contribuição do autor: requisitos, direção técnica, conhecimento do domínio, testes, avaliação de qualidade, integração e decisões.
+
 ## Licença e proveniência
 
 A licença MIT incluída aplica-se somente ao código MeshForge e materiais sintéticos próprios autorizados pelo proprietário. Playwright é dependência apenas de desenvolvimento sob Apache-2.0; não é incluído no aplicativo. A implementação histórica não tem histórico Git completo, e o proprietário não pode confirmar se componentes de terceiros foram incorporados durante o desenvolvimento. A revisão limitada dos arquivos atuais não encontrou esses componentes, mas não prova sua ausência histórica. Consulte [avisos de terceiros](THIRD_PARTY_NOTICES.md). Esta candidata não foi publicada.
